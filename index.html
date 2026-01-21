@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ARCHIVE_88 // KINETIC COLOR REEL</title>
+    <style>
+        /* ------------------------------------------------------------
+           1. RESET & VARIABLES
+           ------------------------------------------------------------ */
+        :root {
+            --bg: #050505;
+            --text-main: #f0f0f0;
+            --text-muted: #666;
+            --accent: #ff3c00; /* International Orange */
+            
+            /* Dimensions */
+            --card-width: 400px;
+            --card-height: 550px;
+            --gap: 80px;
+            
+            /* Mobile Overrides */
+            --card-width-mobile: 280px;
+            --card-height-mobile: 400px;
+            --gap-mobile: 40px;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none; /* Prevent text selection during drag */
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            overflow: hidden; /* We handle scrolling via JS */
+            height: 100vh;
+            width: 100vw;
+            cursor: none; /* Hide default cursor */
+            overscroll-behavior: none; /* Prevent bounce on Mac/Mobile */
+        }
+
+        /* ------------------------------------------------------------
+           2. ATMOSPHERE (NOISE & GRAIN)
+           ------------------------------------------------------------ */
+        .noise {
+            position: fixed;
+            top: -50%; left: -50%; right: -50%; bottom: -50%;
+            width: 200%; height: 200vh;
+            background: transparent url('https://cdnjs.cloudflare.com/ajax/libs/svg-patterns/0.1.0/patterns/concrete.svg') repeat 0 0;
+            filter: contrast(150%) brightness(20%);
+            opacity: 0.15;
+            pointer-events: none;
+            z-index: 5;
+            will-change: transform;
+            animation: noiseAnimation 0.5s steps(5) infinite;
+        }
+
+        @keyframes noiseAnimation {
+            0% { transform: translate(0,0) }
+            10% { transform: translate(-5%,-5%) }
+            20% { transform: translate(-10%,5%) }
+            30% { transform: translate(5%,-10%) }
+            40% { transform: translate(-5%,15%) }
+            50% { transform: translate(-10%,5%) }
+            60% { transform: translate(15%,0) }
+            70% { transform: translate(0,10%) }
+            80% { transform: translate(-15%,0) }
+            90% { transform: translate(10%,5%) }
+            100% { transform: translate(5%,0) }
+        }
+
+        /* ------------------------------------------------------------
+           3. UI LAYER (HUD)
+           ------------------------------------------------------------ */
+        .ui-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            padding: 40px;
+            z-index: 100;
+            pointer-events: none; /* Let clicks pass through */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-size: 11px;
+            font-weight: 600;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 20px;
+        }
+
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .status-block {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .status-block span { color: var(--text-main); }
+
+        /* Velocity Bar */
+        .velocity-container {
+            width: 200px;
+            text-align: right;
+        }
+        .velocity-label {
+            font-size: 9px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+            display: block;
+            color: var(--text-muted);
+        }
+        .velocity-track {
+            width: 100%;
+            height: 2px;
+            background: rgba(255,255,255,0.1);
+            position: relative;
+        }
+        .velocity-bar {
+            position: absolute;
+            top: 0; left: 0;
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            transition: width 0.1s;
+            box-shadow: 0 0 10px var(--accent);
+        }
+
+        /* ------------------------------------------------------------
+           4. CUSTOM CURSOR
+           ------------------------------------------------------------ */
+        .cursor {
+            position: fixed;
+            top: 0; left: 0;
+            width: 12px; height: 12px;
+            background: var(--accent);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 999;
+            transform: translate(-50%, -50%);
+            transition: width 0.3s cubic-bezier(0.19, 1, 0.22, 1), 
+                        height 0.3s cubic-bezier(0.19, 1, 0.22, 1),
+                        background-color 0.3s;
+            mix-blend-mode: exclusion;
+        }
+
+        .cursor.active {
+            width: 60px; height: 60px;
+            background: transparent;
+            border: 1px solid var(--accent);
+        }
+        
+        .cursor.hovered {
+            width: 80px; height: 80px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid white;
+        }
+
+        .cursor-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 8px;
+            font-weight: bold;
+            color: var(--accent);
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        .cursor.active .cursor-text, .cursor.hovered .cursor-text { opacity: 1; }
+
+        /* ------------------------------------------------------------
+           5. REEL TRACK & CARDS
+           ------------------------------------------------------------ */
+        .reel-viewport {
+            position: absolute;
+            top: 50%; left: 0;
+            width: 100%;
+            height: var(--card-height);
+            transform: translateY(-50%);
+            perspective: 1200px;
+            z-index: 10;
+            cursor: grab;
+            touch-action: none; /* Vital for touch dragging */
+        }
+        .reel-viewport:active { cursor: grabbing; }
+
+        .reel-track {
+            position: absolute;
+            height: 100%;
+            left: 0; top: 0;
+            /* Will be manipulated via JS transforms */
+        }
+
+        .card {
+            position: absolute;
+            top: 0; left: 0;
+            width: var(--card-width);
+            height: 100%;
+            background: #111;
+            overflow: hidden;
+            will-change: transform;
+            transform-style: preserve-3d; /* Crucial for depth */
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+            /* Initial state off-screen */
+            transform: translate3d(-2000px, 0, 0); 
+        }
+
+        /* Inner container allows parallax of the image separate from the card */
+        .card-inner {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+            background: #1a1a1a;
+        }
+
+        .card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transform: scale(1.3); /* Start zoomed in for parallax room */
+            /* IMPORTANT: We removed static filter logic from here to let JS handle it */
+            will-change: filter, transform; /* Performance Hint */
+            transition: opacity 0.6s ease;
+        }
+
+        .card img.loaded { opacity: 1; }
+        
+        /* Fallback: if JS fails, hover works. JS will override this mostly. */
+        .card:hover img { filter: grayscale(0%) brightness(1) !important; }
+
+        /* Loading Spinner */
+        .loader {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 30px; height: 30px;
+            border: 2px solid rgba(255,255,255,0.1);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            transform: translate(-50%, -50%);
+            z-index: 1;
+        }
+        @keyframes spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+        /* Meta Data Overlay */
+        .card-meta {
+            position: absolute;
+            bottom: 30px;
+            left: -10px;
+            background: var(--accent);
+            color: #000;
+            padding: 4px 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 10px;
+            font-weight: bold;
+            transform: translateX(0);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            opacity: 0;
+            z-index: 5;
+        }
+        .card:hover .card-meta { opacity: 1; transform: translateX(30px); }
+
+        /* ------------------------------------------------------------
+           6. LIGHTBOX MODAL
+           ------------------------------------------------------------ */
+        .lightbox {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            cursor: pointer;
+        }
+        .lightbox.active { opacity: 1; pointer-events: all; }
+        
+        .lightbox img {
+            max-width: 90%;
+            max-height: 85vh;
+            box-shadow: 0 0 50px rgba(255, 60, 0, 0.2);
+            border: 1px solid #333;
+            transform: scale(0.9);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            filter: grayscale(0%) !important; /* Always color in lightbox */
+        }
+        .lightbox.active img { transform: scale(1); }
+
+        .lightbox-close {
+            position: absolute;
+            top: 30px; right: 40px;
+            color: white;
+            font-size: 24px;
+            font-family: 'Courier New', monospace;
+        }
+
+        /* ------------------------------------------------------------
+           7. MEDIA QUERIES
+           ------------------------------------------------------------ */
+        @media (max-width: 768px) {
+            :root {
+                --card-width: var(--card-width-mobile);
+                --card-height: var(--card-height-mobile);
+                --gap: var(--gap-mobile);
+            }
+            .cursor { display: none; } /* Native touch cursor only */
+            .ui-layer { padding: 20px; }
+            .header, .footer { font-size: 10px; }
+            .card-meta { display: none; } /* Clean look on mobile */
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="noise"></div>
+    <div class="cursor" id="cursor"><span class="cursor-text"></span></div>
+
+    <div class="ui-layer">
+        <div class="header">
+            <span>Archive_88 // Infinite</span>
+            <span>IDX :: <span id="idx-display">000</span></span>
+        </div>
+        <div class="footer">
+            <div class="status-block">
+                POS: <span id="pos-display">0</span><br>
+                MODE: <span id="mode-display">AUTO</span>
+            </div>
+            <div class="velocity-container">
+                <span class="velocity-label">Velocity</span>
+                <div class="velocity-track">
+                    <div class="velocity-bar" id="vel-bar"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="reel-viewport" id="viewport">
+        <div class="reel-track" id="track"></div>
+    </div>
+
+    <div class="lightbox" id="lightbox">
+        <div class="lightbox-close">[ESC] to CLOSE</div>
+        <img id="lightbox-img" src="" alt="">
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION & STATE ---
+        const CONFIG = {
+            friction: 0.05,        // Inertia damping (0.01 - 0.1)
+            dragSpeed: 2.5,        // Sensitivity of mouse drag
+            skewIntensity: 0.15,   // How much cards slant at speed
+            scaleThreshold: 2000,  // Parallax center scaling
+            colorThreshold: 800,   // Distance from center where color starts fading
+            infiniteBuffer: 1000,  // Buffer px to recycle items
+            autoSpeed: -1.5        // Speed when idle
+        };
+
+        const state = {
+            items: [],           // Array storing active card objects
+            scrollCurrent: 0,    // Current visual position
+            scrollTarget: 0,     // Target position (physics)
+            velocity: 0,         // Computed speed
+            isDragging: false,   // Mouse/Touch down state
+            isPaused: false,     // Toggled by user
+            startX: 0,           // Drag start position
+            lastScrollX: 0,      // Position at start of drag
+            nextIndex: 0,        // Unique ID counter
+            cardWidth: 0,        // Calculated at runtime
+            gap: 0               // Calculated at runtime
+        };
+
+        // --- 2. DOM ELEMENTS ---
+        const dom = {
+            track: document.getElementById('track'),
+            cursor: document.getElementById('cursor'),
+            cursorText: document.querySelector('.cursor-text'),
+            velBar: document.getElementById('vel-bar'),
+            idxDisplay: document.getElementById('idx-display'),
+            posDisplay: document.getElementById('pos-display'),
+            modeDisplay: document.getElementById('mode-display'),
+            lightbox: document.getElementById('lightbox'),
+            lightboxImg: document.getElementById('lightbox-img'),
+            viewport: document.getElementById('viewport')
+        };
+
+        // --- 3. CORE FUNCTIONS ---
+
+        function init() {
+            updateMetrics();
+            
+            // Generate initial batch of cards
+            // We need enough to cover screen + buffer
+            const count = Math.ceil(window.innerWidth / (state.cardWidth + state.gap)) + 4;
+            for(let i=0; i<count; i++) {
+                createItem('right');
+            }
+
+            setupEvents();
+            requestAnimationFrame(render);
+        }
+
+        function updateMetrics() {
+            // Read CSS variables for responsiveness
+            const style = getComputedStyle(document.documentElement);
+            state.cardWidth = parseInt(style.getPropertyValue('--card-width'));
+            state.gap = parseInt(style.getPropertyValue('--gap'));
+        }
+
+        // --- 4. ITEM FACTORY (Virtual DOM Logic) ---
+        function createItem(direction = 'right') {
+            state.nextIndex++;
+            
+            // Create DOM
+            const el = document.createElement('div');
+            el.className = 'card';
+            
+            // Random Image from Picsum
+            // Using a unique random ID ensures caching works but images differ
+            const seed = state.nextIndex + Math.floor(Math.random() * 5000);
+            const imgUrl = `https://picsum.photos/600/900?random=${seed}`;
+
+            el.innerHTML = `
+                <div class="card-inner">
+                    <div class="loader"></div>
+                    <img src="${imgUrl}" loading="lazy" alt="Item ${state.nextIndex}">
+                </div>
+                <div class="card-meta">IMG_${String(state.nextIndex).padStart(4,'0')}</div>
+            `;
+
+            // Image Load Handling
+            const img = el.querySelector('img');
+            const loader = el.querySelector('.loader');
+            
+            img.onload = () => {
+                img.classList.add('loaded');
+                if(loader) loader.remove();
+            };
+            img.onerror = () => {
+                // Fallback for broken images
+                if(loader) loader.remove();
+                el.style.backgroundColor = '#222';
+                el.innerHTML += '<div style="color:#555; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%)">ERR</div>';
+            };
+
+            // Click Interaction
+            el.onclick = () => {
+                if(Math.abs(state.velocity) < 1) openLightbox(imgUrl);
+            };
+            el.onmouseenter = () => {
+                dom.cursor.classList.add('hovered');
+                dom.cursorText.innerText = 'VIEW';
+            };
+            el.onmouseleave = () => {
+                dom.cursor.classList.remove('hovered');
+                dom.cursorText.innerText = '';
+            };
+
+            // Positioning Logic
+            let xPos = 0;
+            if(state.items.length > 0) {
+                if(direction === 'right') {
+                    const lastItem = state.items[state.items.length - 1];
+                    xPos = lastItem.x + state.cardWidth + state.gap;
+                } else {
+                    const firstItem = state.items[0];
+                    xPos = firstItem.x - state.cardWidth - state.gap;
+                }
+            }
+
+            const item = { id: state.nextIndex, x: xPos, el: el };
+
+            if(direction === 'right') state.items.push(item);
+            else state.items.unshift(item);
+
+            dom.track.appendChild(el);
+        }
+
+        // --- 5. PHYSICS ENGINE (The Render Loop) ---
+        function render() {
+            // A. Auto Drift (when not interacting)
+            if(!state.isDragging && !state.isPaused) {
+                state.scrollTarget += CONFIG.autoSpeed;
+            }
+
+            // B. Physics Interpolation (Lerp)
+            state.scrollCurrent += (state.scrollTarget - state.scrollCurrent) * CONFIG.friction;
+            
+            // C. Calculate Velocity
+            state.velocity = state.scrollTarget - state.scrollCurrent;
+
+            // D. Infinite Logic (Recycling)
+            const leftBound = -state.scrollCurrent - CONFIG.infiniteBuffer;
+            const rightBound = -state.scrollCurrent + window.innerWidth + CONFIG.infiniteBuffer;
+
+            // Check Left Edge
+            if(state.items.length > 0 && state.items[0].x < leftBound - state.cardWidth) {
+                const item = state.items.shift();
+                item.el.remove();
+                createItem('right'); 
+            }
+
+            // Check Right Edge
+            const lastIndex = state.items.length - 1;
+            if(state.items.length > 0 && state.items[lastIndex].x > rightBound) {
+                const item = state.items.pop();
+                item.el.remove();
+                createItem('left'); 
+            }
+            
+            // Safety Fill
+            if(state.items.length > 0) {
+                 const lastItem = state.items[state.items.length - 1];
+                 if(lastItem.x < rightBound) createItem('right');
+            }
+
+            // E. Render Transforms & Colors
+            const centerScreen = window.innerWidth / 2;
+
+            state.items.forEach(item => {
+                const realX = item.x + state.scrollCurrent;
+                const itemCenter = realX + (state.cardWidth / 2);
+                const dist = Math.abs(centerScreen - itemCenter);
+
+                // 1. Physics Calculations
+                let skew = state.velocity * CONFIG.skewIntensity;
+                skew = Math.max(-20, Math.min(20, skew));
+                const scale = Math.max(0.85, 1 - (dist / CONFIG.scaleThreshold));
+
+                // 2. Dynamic Color Calculation
+                // Calculate percentage of gray based on distance
+                // If distance is 0, gray is 0 (full color)
+                // If distance is > CONFIG.colorThreshold, gray is 1 (B&W)
+                let grayPercent = dist / CONFIG.colorThreshold;
+                grayPercent = Math.max(0, Math.min(1, grayPercent));
+                
+                // Adjust brightness slightly: darker when far away
+                const brightness = 1 - (grayPercent * 0.4); // 1.0 at center, 0.6 at edges
+
+                // Apply to Card
+                item.el.style.transform = `
+                    translate3d(${realX}px, 0, 0)
+                    skewX(${-skew}deg)
+                    scale(${scale})
+                `;
+
+                // 3. Apply Dynamic Filter to Image
+                const img = item.el.querySelector('img');
+                if(img && img.classList.contains('loaded')) {
+                    // Parallax
+                    const ratio = (itemCenter - centerScreen) / window.innerWidth;
+                    img.style.transform = `scale(1.3) translateX(${ratio * 50}px)`;
+                    
+                    // Dynamic Filter (The color fade effect)
+                    img.style.filter = `grayscale(${grayPercent}) brightness(${brightness}) contrast(1.1)`;
+                }
+            });
+
+            // F. UI Updates
+            updateUI();
+
+            requestAnimationFrame(render);
+        }
+
+        function updateUI() {
+            const velPct = Math.min(Math.abs(state.velocity) * 2, 100);
+            dom.velBar.style.width = `${velPct}%`;
+            dom.posDisplay.innerText = Math.floor(Math.abs(state.scrollCurrent));
+
+            // Closest ID calculation
+            const centerScreen = window.innerWidth / 2;
+            const closest = state.items.reduce((prev, curr) => {
+                const pDist = Math.abs((prev.x + state.scrollCurrent) + (state.cardWidth/2) - centerScreen);
+                const cDist = Math.abs((curr.x + state.scrollCurrent) + (state.cardWidth/2) - centerScreen);
+                return cDist < pDist ? curr : prev;
+            }, state.items[0]);
+
+            if(closest) dom.idxDisplay.innerText = String(closest.id).padStart(3, '0');
+        }
+
+        // --- 6. EVENT LISTENERS ---
+        function setupEvents() {
+            
+            // Mouse Drag
+            window.addEventListener('mousedown', (e) => {
+                if(e.target.closest('.lightbox')) return;
+                state.isDragging = true;
+                state.startX = e.clientX;
+                state.lastScrollX = state.scrollTarget;
+                dom.cursor.classList.add('active');
+                dom.cursorText.innerText = 'DRAG';
+                dom.modeDisplay.innerText = 'MANUAL';
+            });
+
+            window.addEventListener('mouseup', () => {
+                state.isDragging = false;
+                dom.cursor.classList.remove('active');
+                dom.cursorText.innerText = '';
+                dom.modeDisplay.innerText = state.isPaused ? 'PAUSED' : 'AUTO';
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                dom.cursor.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+
+                if(!state.isDragging) return;
+                const delta = e.clientX - state.startX;
+                state.scrollTarget = state.lastScrollX + (delta * CONFIG.dragSpeed);
+            });
+
+            // Touch Drag
+            window.addEventListener('touchstart', (e) => {
+                if(e.target.closest('.lightbox')) return;
+                state.isDragging = true;
+                state.startX = e.touches[0].clientX;
+                state.lastScrollX = state.scrollTarget;
+                dom.modeDisplay.innerText = 'TOUCH';
+            }, {passive: false});
+
+            window.addEventListener('touchend', () => {
+                state.isDragging = false;
+                dom.modeDisplay.innerText = 'AUTO';
+            });
+
+            window.addEventListener('touchmove', (e) => {
+                if(!state.isDragging) return;
+                const delta = e.touches[0].clientX - state.startX;
+                state.scrollTarget = state.lastScrollX + (delta * CONFIG.dragSpeed);
+            }, {passive: false});
+
+            // Keyboard
+            window.addEventListener('keydown', (e) => {
+                if(e.key === 'ArrowLeft') state.scrollTarget += 300;
+                if(e.key === 'ArrowRight') state.scrollTarget -= 300;
+                if(e.code === 'Space') {
+                    state.isPaused = !state.isPaused;
+                    dom.modeDisplay.innerText = state.isPaused ? 'PAUSED' : 'AUTO';
+                }
+                if(e.key === 'Escape') closeLightbox();
+            });
+
+            // Wheel
+            window.addEventListener('wheel', (e) => {
+                state.scrollTarget -= e.deltaY * 0.5;
+                state.scrollTarget -= e.deltaX * 0.5;
+            }, {passive: true});
+
+            // Lightbox Interaction
+            dom.lightbox.onclick = (e) => {
+                if(e.target !== dom.lightboxImg) closeLightbox();
+            };
+
+            // Resize
+            window.addEventListener('resize', () => {
+                updateMetrics();
+            });
+        }
+
+        // --- 7. LIGHTBOX LOGIC ---
+        function openLightbox(url) {
+            state.isPaused = true;
+            dom.lightboxImg.src = url;
+            dom.lightbox.classList.add('active');
+            dom.cursor.style.opacity = 0;
+        }
+
+        function closeLightbox() {
+            dom.lightbox.classList.remove('active');
+            state.isPaused = false;
+            dom.cursor.style.opacity = 1;
+        }
+
+        // --- BOOT ---
+        init();
+
+    </script>
+</body>
+</html>
